@@ -5,6 +5,9 @@ Probabilistic cellular-automaton wildfire simulator (Rothermel-informed, calibra
     ./run_all.sh
     streamlit run app.py
 
+## Status
+Checkpoint 1: simulator v1, config, evaluation harness skeleton. See docs/handoff_checkpoint1.md.
+
 ## Layout
 See docs/data_contract.md.
 
