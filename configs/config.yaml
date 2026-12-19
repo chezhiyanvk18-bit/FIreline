@@ -1,0 +1,54 @@
+# Every tunable number lives here. Never hard-code in src/.
+grid:
+  size: 64
+  cell_m: 100.0          # 1 cell = 100 m = 1 ha
+  step_min: 10           # 1 step = 10 minutes
+
+# Angle convention: 0 = north, clockwise, degrees.
+# wind_dir = direction wind blows FROM; fire is pushed toward wind_dir + 180.
+spread:
+  R0: 5.0                # base rate of spread, m/min (calibrate hrs 4-6)
+  m_ext: 0.3             # moisture of extinction
+  k_w: 0.1               # wind coefficient per m/s
+  k_s: 1.0               # slope coefficient
+  t_burn_min: 3          # steps a low-fuel cell burns
+  t_burn_max: 12         # steps a full-fuel cell burns
+  ember_spotting: false  # optional, cut first if late
+  ember_prob: 0.01
+  ember_range_cells: [3, 6]
+
+suppression:
+  radius_cells: 1        # 1 => 3x3 neighbourhood
+  firebreak_zeroes_fuel: true
+
+simulation:
+  max_steps: 288         # 48 h cap; flag if hit
+
+units:
+  n_units: 5
+  speed_cells_per_step: 2
+  capacity: 3
+  cooldown_steps: 2
+
+wind_shift:
+  enabled: false
+  at_step: 30
+  rotate_deg: 90
+
+evaluation:
+  n_seeds: 30
+  tune_seeds: [0, 9]     # tune planner on seeds 0-9
+  report_seed_start: 100 # report on seeds 100+
+  bootstrap_n: 2000
+  scenarios:
+    steady:     {wind_shift: false, wind_scale: 1.0, dry_scale: 1.0, n_ignitions: 1}
+    wind_shift: {wind_shift: true,  wind_scale: 1.0, dry_scale: 1.0, n_ignitions: 1}
+    high_wind:  {wind_shift: false, wind_scale: 1.8, dry_scale: 0.6, n_ignitions: 1}
+    two_ignite: {wind_shift: false, wind_scale: 1.0, dry_scale: 1.0, n_ignitions: 2}
+
+paths:
+  grid: data/processed/grid.npz
+  weather: data/processed/weather.csv
+  risk_prior: data/processed/risk_prior.npy
+  burn_probability: data/processed/burn_probability.npy
+  metrics: results/metrics.csv
