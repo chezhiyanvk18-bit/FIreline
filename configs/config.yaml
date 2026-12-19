@@ -53,3 +53,24 @@ paths:
   risk_prior: data/processed/risk_prior.npy
   burn_probability: data/processed/burn_probability.npy
   metrics: results/metrics.csv
+# Member B: ignition and risk model
+model:
+  random_seed: 42
+  n_estimators: 100
+  max_depth: 12
+  min_samples_leaf: 3
+
+  training:
+    n_samples: 12000
+    elevation_range: [0, 500]
+    slope_range: [0, 30]
+    fuel_type_range: [1, 4]
+    wind_speed_range: [0, 25]
+    temperature_range: [0, 45]
+    humidity_range: [5, 100]
+
+  risk_prior:
+    fuel_weight: 0.40
+    moisture_weight: 0.35
+    slope_weight: 0.25
+    slope_scale: 30.0
