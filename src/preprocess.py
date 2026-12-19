@@ -1,4 +1,4 @@
-a
+
 """Fireline CSV preprocessing pipeline.
 
 Input:
