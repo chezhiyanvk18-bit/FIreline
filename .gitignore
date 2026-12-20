@@ -1,8 +1,25 @@
+# Python cache
 __pycache__/
-*.pyc
+*.py[cod]
+*.pyo
+
+# Virtual environment
 .venv/
+
+# Testing
 .pytest_cache/
+
+# IDE
+.vscode/
+
+# Generated results are committed (judges read them); only caches are ignored
+results/cache/
+results/*.joblib
+
+# Raw datasets - do not commit
 data/raw/*
-data/cache/*
 !data/raw/.gitkeep
-!data/cache/.gitkeep
+
+# Generated processed datasets
+data/processed/*.npz
+data/processed/*.csv

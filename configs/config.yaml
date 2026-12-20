@@ -7,8 +7,8 @@ grid:
 # Angle convention: 0 = north, clockwise, degrees.
 # wind_dir = direction wind blows FROM; fire is pushed toward wind_dir + 180.
 spread:
-  R0: 0.5                # base rate of spread, m/min (calibrate hrs 4-6)
-  m_ext: 0.3             # moisture of extinction
+  R0: 1.5                # base rate of spread, m/min. Scenario calibration (docs/assumptions.md): placeholder 0.5 made every fire die at ~1 ha
+  m_ext: 1.0             # moisture of extinction. 0.3 left only ~30% of cells burnable (below the percolation threshold)
   k_w: 0.1               # wind coefficient per m/s
   k_s: 1.0               # slope coefficient
   t_burn_min: 3          # steps a low-fuel cell burns
@@ -28,12 +28,35 @@ simulation:
 units:
   n_units: 5
   speed_cells_per_step: 2
-  capacity: 3
-  cooldown_steps: 2
+  capacity: 3            # suppression charges before a unit must return to its station and refill
+  cooldown_steps: 2      # steps a unit must wait after an action
+  refill_steps: 3        # steps spent at the station refilling (ASSUMPTION - not in the dataset spec)
+  # base: [32, 2]        # optional shared depot; default = each unit's start cell on the top edge
+
+# Member C planner (optimised strategy). Re-tuned on seeds 0-9 against the real FireSim: see configs/tuned_weights.yaml
+planner:
+  w1: 1.0                # burn_probability
+  w2: 0.5                # downwind exposure
+  w3: 0.3                # fuel_load
+  w4: 0.3                # risk_prior
+  w5: 0.2                # danger (subtracted)
+  lam: 2.0               # weight of score vs travel time in the Hungarian cost matrix
+  top_k_factor: 2.5      # K = factor * ready units
+  switch_margin: 0.2     # anti-thrashing: new target must score 20% better
+  nms_radius: 3          # candidate targets at least this far apart (Chebyshev)
+  predict_ahead: 5       # predicted frontier = unburnt cells 2..N cells from fire
+  predict_min_prob: 0.15
+  danger_window: 5
+  terrain_cost_per_slope: 3.0
+
+burn_probability:        # Member B: Monte Carlo (no-suppression) forecast used by the planner
+  n_runs: 30
+  horizon_steps: 60
+  seed_base: 100000
 
 wind_shift:
   enabled: false
-  at_step: 30
+  at_step: 10            # fires last ~15-20 steps, so a later shift (was 30) never happens during a fire
   rotate_deg: 90
 
 evaluation:
@@ -53,3 +76,24 @@ paths:
   risk_prior: data/processed/risk_prior.npy
   burn_probability: data/processed/burn_probability.npy
   metrics: results/metrics.csv
+# Member B: ignition and risk model
+model:
+  random_seed: 42
+  n_estimators: 100
+  max_depth: 12
+  min_samples_leaf: 3
+
+  training:
+    n_samples: 12000
+    elevation_range: [0, 500]
+    slope_range: [0, 30]
+    fuel_type_range: [1, 4]
+    wind_speed_range: [0, 25]
+    temperature_range: [0, 45]
+    humidity_range: [5, 100]
+
+  risk_prior:
+    fuel_weight: 0.40
+    moisture_weight: 0.35
+    slope_weight: 0.25
+    slope_scale: 30.0

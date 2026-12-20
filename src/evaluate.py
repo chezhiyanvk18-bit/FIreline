@@ -14,6 +14,8 @@ Usage:  python -m src.evaluate [--seeds 30] [--start 100] [--scenarios steady,wi
 Seeds 0-9 are for tuning the planner; report on seeds 100+ (default --start 100).
 """
 import argparse
+import json
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +24,8 @@ import pandas as pd
 from src.config import load_config
 from src.simulate import FireSim
 from src import agents
-from src.preprocess import make_dummy_grid, make_dummy_weather
+from src.dummy_data import make_dummy_grid, make_dummy_weather
+from src.model import burn_probability
 
 COLUMNS = ["seed", "strategy", "scenario", "burned_ha", "containment_min",
            "resources", "travel_m", "response_min", "capped"]
@@ -34,52 +37,87 @@ def load_inputs(cfg):
     p = cfg["paths"]
     if Path(p["grid"]).exists() and Path(p["weather"]).exists():
         z = np.load(p["grid"])
-        return {k: z[k] for k in z.files}, pd.read_csv(p["weather"]), "real"
+        grid = {k: z[k] for k in z.files}
+        if Path(p["risk_prior"]).exists():          # Member B's vulnerability map (src.model)
+            grid["risk_prior"] = np.load(p["risk_prior"]).astype(np.float32)
+        return grid, pd.read_csv(p["weather"]), "real"
     return make_dummy_grid(), make_dummy_weather(), "dummy"
 
 
-def initial_conditions(grid, seed, n_ignitions):
-    """Identical for both strategies of a seed: ignition cells depend only on the seed."""
+MIN_IGNITION_FUEL = 0.2
+
+
+def initial_conditions(grid, seed, n_ignitions, m_ext=1.0):
+    """Identical for both strategies of a seed: ignition cells depend only on the seed.
+    Ignitions are placed on cells that can actually carry fire (fuel_load >= 0.2 and
+    moisture below the extinction moisture); a fire started on bare or soaked ground dies
+    in one step and is not a containment scenario."""
     rng = np.random.default_rng(10_000 + seed)
-    rs, cs = np.nonzero(grid["fuel_load"] > 0)
+    ok = (np.asarray(grid["fuel_load"]) >= MIN_IGNITION_FUEL) & (np.asarray(grid["moisture"]) < m_ext)
+    if ok.sum() < n_ignitions:
+        ok = np.asarray(grid["fuel_load"]) > 0
+    rs, cs = np.nonzero(ok)
     idx = rng.choice(len(rs), size=n_ignitions, replace=False)
     return [(int(rs[i]), int(cs[i])) for i in idx]
 
 
-def make_units(cfg, seed):
-    u, n = cfg["units"], cfg["grid"]["size"]
-    return [agents.Unit(id=i, pos=(0, int((i + 0.5) * n / u["n_units"])),
-                        speed=u["speed_cells_per_step"], capacity=u["capacity"], cooldown_left=0)
-            for i in range(u["n_units"])]
+def make_units(cfg, seed=None):
+    """Member C's units (speed/capacity/cooldown enforced inside agents.plan)."""
+    return agents.make_units(cfg)
 
 
-def run_one(cfg, grid, weather, seed, strategy, scenario_name, planner=None):
-    planner = planner or agents.plan
+_BP_CACHE = {}
+
+
+def build_risk_map(cfg, grid, weather, ignitions, seed, scenario):
+    """Everything the planner may know: Member B's predictions (burn probability from a
+    no-suppression Monte Carlo forecast, vulnerability prior) plus static terrain.
+    The forecast ignores any wind shift, so the planner must adapt to it on the fly.
+    Baseline and optimised share it (cached), so both see identical information."""
+    bp_cfg = cfg.get("burn_probability", {})
+    forecast = {k: scenario[k] for k in ("wind_scale", "moisture_scale") if k in scenario}
+    key = (seed, tuple(map(tuple, ignitions)), tuple(sorted(forecast.items())),
+           bp_cfg.get("n_runs", 30), bp_cfg.get("horizon_steps", 60))
+    if key not in _BP_CACHE:
+        _BP_CACHE[key] = burn_probability(
+            grid, weather, ignitions, int(bp_cfg.get("n_runs", 30)), cfg=cfg,
+            seed_base=int(bp_cfg.get("seed_base", 100000)) + 1000 * seed,
+            horizon=int(bp_cfg.get("horizon_steps", 60)), scenario=forecast)
+    clip = cfg["spread"].get("slope_clip_deg", 45.0)
+    return {"burn_probability": _BP_CACHE[key],
+            "risk_prior": np.asarray(grid["risk_prior"], dtype=float),
+            "fuel": np.asarray(grid["fuel_load"], dtype=float),
+            "slope": np.clip(np.asarray(grid["slope"], dtype=float) / clip, 0.0, 1.0)}
+
+
+def run_one(cfg, grid, weather, seed, strategy, scenario_name, planner=None, record=False):
+    planner = planner or partial(agents.plan, params=agents.planner_params(cfg))
     sc_cfg = cfg["evaluation"]["scenarios"][scenario_name]
     scenario = {"wind_shift": sc_cfg["wind_shift"], "wind_scale": sc_cfg["wind_scale"],
                 "moisture_scale": sc_cfg["dry_scale"]}
-    ignitions = initial_conditions(grid, seed, sc_cfg["n_ignitions"])
+    ignitions = initial_conditions(grid, seed, sc_cfg["n_ignitions"], cfg["spread"]["m_ext"])
     sim = FireSim(cfg)
     state = sim.reset(grid, weather, ignitions, seed, scenario)
     units = make_units(cfg, seed)
-    risk = grid["risk_prior"]
-    travel_cells = 0
+    risk = build_risk_map(cfg, grid, weather, ignitions, seed, scenario)
+    history = [state["fire_state"]] if record else None
     while not sim.done():
         actions = planner(state, units, risk, strategy) or []
-        by_id = {u.id: u for u in units}
-        for a in actions:                       # skeleton movement model: unit relocates to target cell
-            u = by_id.get(a["unit_id"])         # Member C can refine (speed, cooldown, capacity)
-            if u is not None:
-                r, c = a["cell"]
-                travel_cells += max(abs(r - u.pos[0]), abs(c - u.pos[1]))
-                u.pos = (r, c)
         state = sim.step(actions)
+        if record:
+            history.append(state["fire_state"])
     sm = cfg["grid"]["step_min"]
     resp = np.nan if sim.first_action_step is None else (sim.first_action_step - sim.ignition_step) * sm
-    return {"seed": seed, "strategy": strategy, "scenario": scenario_name,
-            "burned_ha": state["burned"], "containment_min": sim.t * sm,
-            "resources": sim.n_actions, "travel_m": travel_cells * cfg["grid"]["cell_m"],
-            "response_min": resp, "capped": int(sim.capped)}
+    travel_cells = sum(getattr(u, "total_distance", 0.0) for u in units)
+    row = {"seed": seed, "strategy": strategy, "scenario": scenario_name,
+           "burned_ha": state["burned"], "containment_min": sim.t * sm,
+           "resources": sim.n_actions, "travel_m": travel_cells * cfg["grid"]["cell_m"],
+           "response_min": resp, "capped": int(sim.capped)}
+    if record:
+        row["_history"] = np.array(history)
+        row["_paths"] = agents.get_paths(units)
+        row["_ignitions"] = ignitions
+    return row
 
 
 def bootstrap_ci(x, n=2000, seed=0, alpha=0.05):

@@ -1,0 +1,22 @@
+objective: 0.9671
+default_objective: 2.1963
+n_samples: 25
+tuned_on_seeds:
+- 0
+- 9
+tuned_on_scenarios:
+- steady
+- wind_shift
+- two_ignite
+- high_wind
+planner:
+  w1: 0.2705
+  w2: 0.2909
+  w3: 0.2927
+  w4: 0.6508
+  w5: 0.5493
+  lam: 3.6731
+  switch_margin: 0.3847
+  nms_radius: 2
+  predict_ahead: 1
+  preempt_suppress: 0.0

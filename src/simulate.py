@@ -166,6 +166,8 @@ class FireSim:
 
     def _state(self):
         fs = self.fire_state
+        ws, wd = self.current_wind()      # observed wind for the coming step (incl. any wind shift)
         return {"fire_state": fs.copy(), "step": self.t,
                 "burning": int((fs == BURNING).sum()),
-                "burned": int(((fs == BURNING) | (fs == BURNT)).sum())}
+                "burned": int(((fs == BURNING) | (fs == BURNT)).sum()),
+                "wind_speed": ws, "wind_dir": wd}      # wind_dir = direction wind blows FROM

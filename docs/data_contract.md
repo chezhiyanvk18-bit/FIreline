@@ -1,6 +1,7 @@
 # Data contract (frozen at hour 1 - changes need Lead approval)
 
-## data/processed/grid.npz  (every array shape (64, 64), float32)
+## data/processed/grid.npz  (every array shape (64, 64); fuel_type is int32,
+all other layers are float32)
 | key | meaning |
 |---|---|
 | elevation | metres |
