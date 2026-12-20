@@ -7,7 +7,8 @@ def cfg_small():
     return cfg
 
 def test_noop_planner_pairs_identically_and_schema(tmp_path):
-    df, _ = evaluate(cfg_small(), range(3), ["steady", "two_ignite"], out_dir=tmp_path)
+    noop = lambda state, units, risk, strategy: []
+    df, _ = evaluate(cfg_small(), range(3), ["steady", "two_ignite"], planner=noop, out_dir=tmp_path)
     assert list(df.columns) == COLUMNS and len(df) == 3 * 2 * 2
     for _, g in df.groupby(["scenario", "seed"]):          # same conditions -> same result with no-op planner
         assert g["burned_ha"].nunique() == 1

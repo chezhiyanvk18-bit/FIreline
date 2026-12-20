@@ -3,10 +3,12 @@ Probabilistic cellular-automaton wildfire simulator (Rothermel-informed, calibra
 
 ## Quick start
     ./run_all.sh
+    python -m src.model      # risk_prior.npy, burn_probability.npy, results/figures
+    python -m src.tune       # re-tune planner on seeds 0-9 (slow, resumable)
     streamlit run app.py
 
 ## Status
-Checkpoint 1: simulator v1, config, evaluation harness skeleton. See docs/handoff_checkpoint1.md.
+Integrated: simulator, Member B (data, ignition model, risk/burn-probability maps), Member C (units, baseline + optimised planners, tuning). Results and honest caveats: docs/assumptions.md.
 
 ## Layout
 See docs/data_contract.md.
