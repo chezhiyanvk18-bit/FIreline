@@ -77,3 +77,7 @@ def quality():
                      for k, v in GRID.items()],
             "weather": [{"name": c, "min": float(WEATHER[c].min()), "max": float(WEATHER[c].max()),
                          "missing": int(WEATHER[c].isna().sum())} for c in WEATHER.columns]}
+
+from fastapi.staticfiles import StaticFiles
+if Path("frontend/dist").exists():
+    app.mount("/", StaticFiles(directory="frontend/dist", html=True))
