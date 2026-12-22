@@ -23,3 +23,6 @@ data/raw/*
 # Generated processed datasets
 data/processed/*.npz
 data/processed/*.csv
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local

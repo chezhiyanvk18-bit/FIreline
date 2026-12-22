@@ -6,3 +6,5 @@ pytest
 streamlit
 matplotlib
 scikit-learn
+fastapi
+uvicorn

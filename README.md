@@ -15,3 +15,11 @@ See docs/data_contract.md.
 
 ## Assumptions and Limitations
 (TODO hour 10.5-12: simplified fuel model, 8-neighbour CA, no crown fire, calibrated not validated.)
+
+## Dashboard (React + Python API)
+From the repo root, in two terminals:
+
+    pip install -r requirements.txt && uvicorn backend.api:app --port 8000
+    cd frontend && npm install && npm run dev      # http://localhost:5173
+
+Supabase reporting is optional: copy frontend/.env.example to frontend/.env.local.
